@@ -1,0 +1,13 @@
+{
+  "name": "travel-journal-assets-api",
+  "description": "Logic Apps workflow contract to implement against the Lab 6 Cosmos DB pattern",
+  "operations": {
+    "POST /assets": "IUPS: upload binary to Blob, create Cosmos document with blobName and metadata",
+    "GET /assets": "RAI: query all Cosmos documents",
+    "GET /assets/{id}": "RIPS: get one Cosmos document and its Blob locator",
+    "PUT /assets/{id}": "UIPS: update editable metadata",
+    "DELETE /assets/{id}": "DIPS: delete Cosmos document and associated Blob"
+  },
+  "document": {"id":"asset UUID","title":"string","description":"string","mediaType":"MIME type","fileName":"original name","blobName":"container path","uploadedAt":"ISO-8601 UTC"},
+  "failure_policy": ["validate input before writes", "return 4xx for invalid input", "on metadata failure after blob upload, delete the orphan blob", "return 404 for missing document or blob"]
+}

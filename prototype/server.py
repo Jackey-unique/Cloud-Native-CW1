@@ -1,4 +1,4 @@
-import json, mimetypes, os, sqlite3, uuid
+import json, mimetypes, os, sqlite3, uuid, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -22,7 +22,7 @@ with connect() as db:
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, data):
         body = json.dumps(data, ensure_ascii=False).encode()
-        self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('Access-Control-Allow-Origin', '*'); self.end_headers(); self.wfile.write(body)
     def body(self):
         size = int(self.headers.get('Content-Length', '0'))
         if size < 1 or size > ((MAX_BYTES + 2) // 3 * 4) + 1024 * 1024: raise ValueError('Request size exceeds limit')
@@ -32,8 +32,14 @@ class Handler(BaseHTTPRequestHandler):
         return dict(row) if row else None
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == '/health': return self.reply(200, {'status':'ok', 'service':'travel-journal-api'})
         if path == '/api/assets':
-            with connect() as db: rows = [dict(r) for r in db.execute('SELECT * FROM assets ORDER BY uploaded_at DESC')]
+            query = urllib.parse.parse_qs(urlparse(self.path).query).get('q', [''])[0].strip().lower()
+            with connect() as db:
+                if query:
+                    rows = [dict(r) for r in db.execute("SELECT * FROM assets WHERE lower(title) LIKE ? OR lower(description) LIKE ? ORDER BY uploaded_at DESC", (f'%{query}%', f'%{query}%'))]
+                else:
+                    rows = [dict(r) for r in db.execute('SELECT * FROM assets ORDER BY uploaded_at DESC')]
             return self.reply(200, rows)
         if path.startswith('/api/assets/'):
             row = self.get_asset(path.rsplit('/', 1)[-1]); return self.reply(200 if row else 404, row or {'error':'Not found'})
@@ -44,7 +50,27 @@ class Handler(BaseHTTPRequestHandler):
         static = {'/':'index.html', '/app.js':'app.js', '/style.css':'style.css'}.get(path)
         if not static: return self.reply(404, {'error':'Not found'})
         file = ROOT / 'static' / static; content = file.read_bytes(); self.send_response(200); self.send_header('Content-Type', (mimetypes.guess_type(file.name)[0] or 'text/plain') + '; charset=utf-8'); self.send_header('Content-Length', str(len(content))); self.end_headers(); self.wfile.write(content)
+    def do_OPTIONS(self):
+        self.send_response(204); self.send_header('Access-Control-Allow-Origin','*'); self.send_header('Access-Control-Allow-Methods','GET,POST,PUT,DELETE,OPTIONS'); self.send_header('Access-Control-Allow-Headers','Content-Type'); self.end_headers()
+
+    def do_TRANSLATE(self):
+        return self.translate()
+
+    def translate(self):
+        try:
+            data = self.body(); text = str(data.get('text','')).strip(); target = str(data.get('targetLanguage','es')).strip()
+            if not text or len(text) > 5000: raise ValueError('Text must be between 1 and 5000 characters')
+            endpoint, key, region = os.getenv('TRANSLATOR_ENDPOINT'), os.getenv('TRANSLATOR_KEY'), os.getenv('TRANSLATOR_REGION')
+            if endpoint and key:
+                url = endpoint.rstrip('/') + '/translate?api-version=3.0&to=' + urllib.parse.quote(target)
+                req = urllib.request.Request(url, data=json.dumps([{'text':text}]).encode(), headers={'Ocp-Apim-Subscription-Key':key,'Ocp-Apim-Subscription-Region':region or '','Content-Type':'application/json'}, method='POST')
+                with urllib.request.urlopen(req, timeout=10) as response: result = json.load(response)[0]['translations'][0]['text']
+            else:
+                result = '[Translator preview] ' + text
+            return self.reply(200, {'sourceText':text,'targetLanguage':target,'translatedText':result})
+        except Exception as exc: return self.reply(400, {'error':str(exc)})
     def do_POST(self):
+        if urlparse(self.path).path == '/api/translate': return self.translate()
         if urlparse(self.path).path != '/api/assets': return self.reply(404, {'error':'Not found'})
         import base64, binascii
         try:

@@ -1,0 +1,27 @@
+trigger:
+- main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+- task: NodeTool@0
+  inputs:
+    versionSpec: '20.x'
+  displayName: Install Node
+- script: |
+    python3 -m unittest discover -s tests -v
+  displayName: Run API tests
+- script: |
+    python3 -m compileall prototype azure/function_translate
+  displayName: Check Python sources
+- script: |
+    mkdir -p artifact
+    cp -R prototype artifact/prototype
+    cp -R azure docs README.md artifact/
+  displayName: Package application
+- task: PublishPipelineArtifact@1
+  inputs:
+    targetPath: artifact
+    artifact: travel-journal-build
+  displayName: Publish build artifact
