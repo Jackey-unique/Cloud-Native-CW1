@@ -25,3 +25,14 @@ def main(req):
         return func.HttpResponse(json.dumps(payload), mimetype='application/json', status_code=200)
     except Exception as exc:
         return func.HttpResponse(json.dumps({'error':str(exc)}), mimetype='application/json', status_code=400)
+
+if func is not None:
+    from journal_api import register
+
+    app = func.FunctionApp()
+
+    @app.route(route="translate", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+    def translate_http(req: func.HttpRequest) -> func.HttpResponse:
+        return main(req)
+
+    register(app, main)

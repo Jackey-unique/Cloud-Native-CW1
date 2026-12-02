@@ -1,5 +1,6 @@
 import json, mimetypes, os, sqlite3, uuid, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -11,10 +12,15 @@ DB = DATA / 'assets.db'
 MAX_BYTES = 10 * 1024 * 1024
 ALLOWED = {'image/jpeg', 'image/png', 'image/webp', 'video/mp4'}
 
+@contextmanager
 def connect():
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
-    return db
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 with connect() as db:
     db.execute('CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, media_type TEXT NOT NULL, file_name TEXT NOT NULL, uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)')

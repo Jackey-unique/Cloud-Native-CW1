@@ -15,6 +15,8 @@ steps:
 - script: |
     python3 -m compileall prototype azure/function_translate
   displayName: Check Python sources
+- script: node --check prototype/static/app.js
+  displayName: Check JavaScript
 - script: |
     mkdir -p artifact
     cp -R prototype artifact/prototype
