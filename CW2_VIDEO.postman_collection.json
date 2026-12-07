@@ -1,0 +1,364 @@
+{
+  "info": {
+    "name": "Travel Journal CW2 - Video Demo",
+    "description": "Recording: upload through the website, then send 02 and 03. For a Postman-only demo, send 01 to create a sample, then use 03-06. Request 06 deletes the selected demo record. 02 picks the newest CW2 image from the last 7 days and prefers the 8111.jpg_wh860.jpg upload; if it still finds nothing, paste the record id into the assetId collection variable and 03-06 will use it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "assetId",
+      "value": ""
+    },
+    {
+      "key": "assetSelectedAt",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Create demo record",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.unset('assetId');",
+              "pm.collectionVariables.unset('assetSelectedAt');",
+              "if (pm.response.code === 201) {",
+              "    const record = pm.response.json();",
+              "    if (typeof record.id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,254}$/.test(record.id)) {",
+              "        pm.collectionVariables.set('assetId', record.id);",
+              "        pm.collectionVariables.set('assetSelectedAt', String(Date.now()));",
+              "    }",
+              "    pm.test('Created record has an ID', function () { pm.expect(pm.collectionVariables.get('assetId')).to.exist; });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "https://traveljournal-translate-func-h6c6ejg3awb8eqe3.swedencentral-01.azurewebsites.net/api/journal/assets",
+          "protocol": "https",
+          "host": [
+            "traveljournal-translate-func-h6c6ejg3awb8eqe3",
+            "swedencentral-01",
+            "azurewebsites",
+            "net"
+          ],
+          "path": [
+            "api",
+            "journal",
+            "assets"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"CW2 Mountain Walk\",\n  \"description\": \"A mountain walk under clear skies\",\n  \"fileName\": \"cw2-demo.png\",\n  \"mediaType\": \"image/png\",\n  \"content\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "02 List and select web upload",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.collectionVariables.unset('assetId');",
+              "pm.collectionVariables.unset('assetSelectedAt');",
+              "if (pm.response.code === 200) {",
+              "    const entries = pm.response.json();",
+              "    if (Array.isArray(entries)) {",
+              "        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;",
+              "        const normalize = value => String(value || '').trim().replace(/\\s+/g, ' ').toLowerCase();",
+              "        const candidates = entries.filter(entry =>",
+              "            normalize(entry.title).startsWith('cw2') &&",
+              "            String(entry.mediaType || '').toLowerCase().startsWith('image/') &&",
+              "            Date.parse(entry.uploadedAt) >= cutoff",
+              "        ).sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt));",
+              "        const preferred = candidates.filter(entry => normalize(entry.fileName).endsWith('8111.jpg_wh860.jpg'));",
+              "        const record = (preferred.length ? preferred : candidates)[0];",
+              "        if (record && typeof record.id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,254}$/.test(record.id)) {",
+              "            pm.collectionVariables.set('assetId', record.id);",
+              "            pm.collectionVariables.set('assetSelectedAt', String(Date.now()));",
+              "        }",
+              "    }",
+              "    pm.test('Demo upload selected', function () { pm.expect(pm.collectionVariables.get('assetId')).to.exist; });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://traveljournal-translate-func-h6c6ejg3awb8eqe3.swedencentral-01.azurewebsites.net/api/journal/assets?q=CW2",
+          "protocol": "https",
+          "host": [
+            "traveljournal-translate-func-h6c6ejg3awb8eqe3",
+            "swedencentral-01",
+            "azurewebsites",
+            "net"
+          ],
+          "path": [
+            "api",
+            "journal",
+            "assets"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "CW2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "03 Get selected record",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = pm.collectionVariables.get('assetId');",
+              "if (!id) {",
+              "    console.error('Run 02 after uploading the demo image, or paste the record id into the assetId collection variable.');",
+              "    pm.execution.skipRequest();",
+              "} else {",
+              "    pm.variables.set('assetId', id);",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Returned the selected record', function () {",
+              "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('assetId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://traveljournal-translate-func-h6c6ejg3awb8eqe3.swedencentral-01.azurewebsites.net/api/journal/assets/{{assetId}}",
+          "protocol": "https",
+          "host": [
+            "traveljournal-translate-func-h6c6ejg3awb8eqe3",
+            "swedencentral-01",
+            "azurewebsites",
+            "net"
+          ],
+          "path": [
+            "api",
+            "journal",
+            "assets",
+            "{{assetId}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "04 Update selected record",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = pm.collectionVariables.get('assetId');",
+              "if (!id) {",
+              "    console.error('Run 02 after uploading the demo image, or paste the record id into the assetId collection variable.');",
+              "    pm.execution.skipRequest();",
+              "} else {",
+              "    pm.variables.set('assetId', id);",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Updated title and description returned', function () {",
+              "    const record = pm.response.json();",
+              "    pm.expect(record.title).to.eql('CW2 Mountain Walk Edited');",
+              "    pm.expect(record.description).to.eql('A morning walk in the mountains');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "https://traveljournal-translate-func-h6c6ejg3awb8eqe3.swedencentral-01.azurewebsites.net/api/journal/assets/{{assetId}}",
+          "protocol": "https",
+          "host": [
+            "traveljournal-translate-func-h6c6ejg3awb8eqe3",
+            "swedencentral-01",
+            "azurewebsites",
+            "net"
+          ],
+          "path": [
+            "api",
+            "journal",
+            "assets",
+            "{{assetId}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"CW2 Mountain Walk Edited\",\n  \"description\": \"A morning walk in the mountains\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "05 Translate description",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Spanish translation returned', function () {",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.targetLanguage).to.eql('es');",
+              "    pm.expect(result.translatedText).to.be.a('string').and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "https://traveljournal-translate-func-h6c6ejg3awb8eqe3.swedencentral-01.azurewebsites.net/api/journal/translate",
+          "protocol": "https",
+          "host": [
+            "traveljournal-translate-func-h6c6ejg3awb8eqe3",
+            "swedencentral-01",
+            "azurewebsites",
+            "net"
+          ],
+          "path": [
+            "api",
+            "journal",
+            "translate"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"A morning walk in the mountains\",\n  \"targetLanguage\": \"es\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "06 Delete selected demo record",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = pm.collectionVariables.get('assetId');",
+              "if (!id) {",
+              "    console.error('Run 02 after uploading the demo image, or paste the record id into the assetId collection variable.');",
+              "    pm.execution.skipRequest();",
+              "} else {",
+              "    pm.variables.set('assetId', id);",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });",
+              "if (pm.response.code === 204) {",
+              "    pm.collectionVariables.unset('assetId');",
+              "    pm.collectionVariables.unset('assetSelectedAt');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "https://traveljournal-translate-func-h6c6ejg3awb8eqe3.swedencentral-01.azurewebsites.net/api/journal/assets/{{assetId}}",
+          "protocol": "https",
+          "host": [
+            "traveljournal-translate-func-h6c6ejg3awb8eqe3",
+            "swedencentral-01",
+            "azurewebsites",
+            "net"
+          ],
+          "path": [
+            "api",
+            "journal",
+            "assets",
+            "{{assetId}}"
+          ]
+        }
+      }
+    }
+  ]
+}
